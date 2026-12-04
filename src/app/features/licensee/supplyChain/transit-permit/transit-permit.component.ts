@@ -362,10 +362,15 @@ export class TransitPermitComponent implements OnInit {
       const newSize = this.getWarehouseCapacitySize(newEntry);
       if (!newBrand || !newSize) continue;
 
+      const newId = Number(newEntry?.id || 0) || null;
       const existingIdx = catalog.findIndex(e => {
+        const existingId = Number(e?.id || 0) || null;
+        if (newId && existingId) {
+          return existingId === newId;
+        }
         const b = this.getWarehouseBrandName(e).toLowerCase().trim();
         const s = this.getWarehouseCapacitySize(e);
-        return (b === newBrand || b.includes(newBrand) || newBrand.includes(b)) && s === newSize;
+        return b === newBrand && s === newSize;
       });
 
       if (existingIdx >= 0) {
@@ -376,6 +381,23 @@ export class TransitPermitComponent implements OnInit {
     }
 
     this.warehouseCatalogData = catalog;
+  }
+
+  private filterWarehouseEntriesByBrand(entries: any[], brand: string): any[] {
+    const target = String(brand || '').toLowerCase().trim();
+    if (!target || !Array.isArray(entries)) return [];
+    const exact = entries.filter(e => this.getWarehouseBrandName(e).toLowerCase().trim() === target);
+    if (exact.length > 0) return exact;
+    return entries.filter(e => {
+      const b = this.getWarehouseBrandName(e).toLowerCase().trim();
+      return !!b && (b.includes(target) || target.includes(b));
+    });
+  }
+
+  private findWarehouseEntry(entries: any[], brand: string, sizeMl: number): any | undefined {
+    if (!sizeMl) return undefined;
+    return this.filterWarehouseEntriesByBrand(entries, brand)
+      .find(e => this.getWarehouseCapacitySize(e) === sizeMl);
   }
 
   private getPiecesPerCase(sizeMl: number): number {
@@ -452,11 +474,7 @@ export class TransitPermitComponent implements OnInit {
     const normalizedBrand = String(brand || '').trim().toLowerCase();
     if (!normalizedBrand || !sizeMl) return null;
 
-    const entry = (this.brandWarehouseData || []).find((row: any) => {
-      const dbBrand = this.getWarehouseBrandName(row).trim().toLowerCase();
-      const matches = dbBrand === normalizedBrand || dbBrand.includes(normalizedBrand) || normalizedBrand.includes(dbBrand);
-      return matches && this.getWarehouseCapacitySize(row) === sizeMl;
-    });
+    const entry = this.findWarehouseEntry(this.brandWarehouseData || [], normalizedBrand, sizeMl);
 
     if (!entry) return null;
 
@@ -582,10 +600,7 @@ export class TransitPermitComponent implements OnInit {
         error: (error) => {
           console.error('Error fetching brand warehouse stock:', error);
           const searchBrand = this.formData.brand.toLowerCase().trim();
-          this.brandWarehouseData = this.warehouseCatalogData.filter((item: any) => {
-            const dbBrand = this.getWarehouseBrandName(item).toLowerCase().trim();
-            return dbBrand.includes(searchBrand) || searchBrand.includes(dbBrand);
-          });
+          this.brandWarehouseData = this.filterWarehouseEntriesByBrand(this.warehouseCatalogData, searchBrand);
           this.updateStockSummary(selectedBrandBasic);
         }
       });
@@ -598,13 +613,7 @@ export class TransitPermitComponent implements OnInit {
     console.log('updateStockSummary called with brand:', this.formData.brand);
     console.log('brandWarehouseData:', this.brandWarehouseData);
 
-    const warehouseEntries = this.brandWarehouseData.filter(item => {
-      const dbBrand = this.getWarehouseBrandName(item).toLowerCase().trim();
-      if (!dbBrand) return false;
-      const matches = dbBrand.includes(searchBrand) || searchBrand.includes(dbBrand);
-      console.log(`Comparing "${dbBrand}" with "${searchBrand}": ${matches}`);
-      return matches;
-    });
+    const warehouseEntries = this.filterWarehouseEntriesByBrand(this.brandWarehouseData, searchBrand);
 
     console.log('Filtered warehouse entries:', warehouseEntries);
 
@@ -681,17 +690,9 @@ export class TransitPermitComponent implements OnInit {
       return;
     }
 
-    // 2. Get Available Stock - use loose matching for brand name.
+    // 2. Get Available Stock - prefer exact brand match, fallback to loose matching.
     const searchBrand = this.formData.brand.toLowerCase().trim();
-    const stockEntry = this.brandWarehouseData.find(x => {
-      const dbBrand = this.getWarehouseBrandName(x).toLowerCase().trim();
-      if (!dbBrand) return false;
-      const brandMatches = dbBrand.includes(searchBrand) || searchBrand.includes(dbBrand);
-      const capacitySize = this.getWarehouseCapacitySize(x);
-      const sizeMatches = capacitySize === sizeMl;
-      console.log(`Checking: "${dbBrand}" vs "${searchBrand}" (${brandMatches}) and ${capacitySize} vs ${sizeMl} (${sizeMatches})`);
-      return brandMatches && sizeMatches;
-    });
+    const stockEntry = this.findWarehouseEntry(this.brandWarehouseData, searchBrand, sizeMl);
 
     console.log('Stock entry found:', stockEntry);
 
@@ -1079,12 +1080,7 @@ export class TransitPermitComponent implements OnInit {
       const sizeMl = Number(prod.size || 0);
       if (!brandName || !sizeMl) continue;
 
-      const hasMatch = catalog.some(entry => {
-        const entryBrand = this.getWarehouseBrandName(entry).toLowerCase().trim();
-        const pBrand = brandName.toLowerCase();
-        const brandMatch = entryBrand === pBrand || entryBrand.includes(pBrand) || pBrand.includes(entryBrand);
-        return brandMatch && this.getWarehouseCapacitySize(entry) === sizeMl;
-      });
+      const hasMatch = Boolean(this.findWarehouseEntry(catalog, brandName, sizeMl));
 
       if (!hasMatch) {
         missingBrands.add(brandName);
@@ -1238,12 +1234,7 @@ export class TransitPermitComponent implements OnInit {
       const piecesPerCase = this.getPiecesPerCase(sizeMl);
       const requiredPieces = piecesPerCase > 0 ? Number(product.cases || 0) * piecesPerCase : 0;
 
-      const matchedEntry = catalog.find((entry: any) => {
-        const entryBrand = this.getWarehouseBrandName(entry).toLowerCase().trim();
-        const productBrand = String(product.brand).toLowerCase().trim();
-        const brandMatch = entryBrand === productBrand || entryBrand.includes(productBrand) || productBrand.includes(entryBrand);
-        return brandMatch && this.getWarehouseCapacitySize(entry) === sizeMl;
-      });
+      const matchedEntry = this.findWarehouseEntry(catalog, String(product.brand), sizeMl);
 
       const currentPieces = matchedEntry ? this.getWarehouseCurrentStock(matchedEntry) : 0;
       const key = `${String(product.brand).toLowerCase().trim()}::${sizeMl}`;
