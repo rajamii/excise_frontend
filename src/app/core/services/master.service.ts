@@ -621,6 +621,10 @@ export class MasterService {
     return this.http.post(`${this.LIQUOR_DATA_URL}/master-brands/create/`, payload);
   }
 
+  updateMasterBrand(id: number, payload: { brandName?: string; factoryId?: number | null; liquorTypeId?: number | null }): Observable<any> {
+    return this.http.patch(`${this.LIQUOR_DATA_URL}/master-brands/${id}/`, payload);
+  }
+
   // =========================================================================
   // BULK SPIRIT (ENA) ENDPOINTS
   // =========================================================================

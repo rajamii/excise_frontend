@@ -224,62 +224,84 @@ export class StockManageComponent implements OnInit {
         });
       };
 
-      // Find existing master brand by exact name (case-insensitive). If not found, create it.
+      const extractBrandError = (err: any, fallback: string): string =>
+        err?.error?.brandName?.[0] ||
+        err?.error?.brand_name?.[0] ||
+        err?.error?.detail ||
+        err?.error?.error ||
+        fallback;
+
+      const findExactBrandMatch = (resp: any): MasterBrandRow | undefined => {
+        const data = resp?.data || resp?.results || resp || [];
+        const list: MasterBrandRow[] = Array.isArray(data)
+          ? data.map((x: any) => ({ id: Number(x.id), brandName: String(x.brandName ?? x.brand_name ?? '').trim() }))
+          : [];
+        return list.find((x) => x.brandName.toLowerCase() === resolvedBrandName.toLowerCase());
+      };
+
+      const createAndSaveBrand = () => {
+        this.masterService
+          .createMasterBrand({ brandName: resolvedBrandName, liquorTypeId: this.row.liquor_type || null })
+          .subscribe({
+            next: (createdResp: any) => {
+              const created = createdResp?.data || createdResp;
+              const newId = Number(created?.id);
+              if (!newId) {
+                Swal.fire('Error', 'Brand created but id not returned.', 'error');
+                return;
+              }
+              upsertBrandMlInCases(() => save({ ...payload, brand_id: newId }));
+            },
+            error: (err: any) => Swal.fire('Error', extractBrandError(err, 'Failed to create brand.'), 'error'),
+          });
+      };
+
+      const existingBrandId =
+        Number((this.data?.row as any)?.brand_id ?? (this.data?.row as any)?.brandId ?? this.row.brand_id ?? 0) || null;
+      const originalBrandName = String((this.data?.row as any)?.brand_name ?? (this.data?.row as any)?.brandName ?? '').trim();
+      const originalLiquorType = (this.data?.row as any)?.liquor_type ?? null;
+      const resolvedLiquorType = this.row.liquor_type || null;
+
+      if (this.isEditMode && this.row.id && existingBrandId) {
+        if (resolvedBrandName === originalBrandName && resolvedLiquorType === (originalLiquorType || null)) {
+          upsertBrandMlInCases(() => save({ ...payload, brand_id: existingBrandId }));
+          return;
+        }
+
+        const updateAndSaveBrand = () => {
+          this.masterService
+            .updateMasterBrand(existingBrandId, { brandName: resolvedBrandName, liquorTypeId: resolvedLiquorType })
+            .subscribe({
+              next: () => upsertBrandMlInCases(() => save({ ...payload, brand_id: existingBrandId })),
+              error: (err: any) => Swal.fire('Error', extractBrandError(err, 'Failed to update brand.'), 'error'),
+            });
+        };
+
+        this.masterService.getMasterBrands(resolvedBrandName).subscribe({
+          next: (resp: any) => {
+            const match = findExactBrandMatch(resp);
+            if (match?.id && match.id !== existingBrandId) {
+              upsertBrandMlInCases(() => save({ ...payload, brand_id: match.id }));
+              return;
+            }
+            updateAndSaveBrand();
+          },
+          error: () => updateAndSaveBrand(),
+        });
+        return;
+      }
+
+      // Add mode (or legacy row without brand_id): reuse existing master brand by name, or create one.
       this.masterService.getMasterBrands(resolvedBrandName).subscribe({
         next: (resp: any) => {
-          const data = resp?.data || resp?.results || resp || [];
-          const list: MasterBrandRow[] = Array.isArray(data)
-            ? data.map((x: any) => ({ id: Number(x.id), brandName: String(x.brandName ?? x.brand_name ?? '').trim() }))
-            : [];
-
-          const match = list.find((x) => x.brandName.toLowerCase() === resolvedBrandName.toLowerCase());
+          const match = findExactBrandMatch(resp);
           if (match?.id) {
             upsertBrandMlInCases(() => save({ ...payload, brand_id: match.id }));
             return;
           }
-
-          this.masterService.createMasterBrand({ brandName: resolvedBrandName, liquorTypeId: this.row.liquor_type || null }).subscribe({
-            next: (createdResp: any) => {
-              const created = createdResp?.data || createdResp;
-              const newId = Number(created?.id);
-              if (!newId) {
-                Swal.fire('Error', 'Brand created but id not returned.', 'error');
-                return;
-              }
-              upsertBrandMlInCases(() => save({ ...payload, brand_id: newId }));
-            },
-            error: (err: any) => {
-              const msg =
-                err?.error?.brandName?.[0] ||
-                err?.error?.brand_name?.[0] ||
-                err?.error?.detail ||
-                'Failed to create brand.';
-              Swal.fire('Error', msg, 'error');
-            },
-          });
+          createAndSaveBrand();
         },
-        error: () => {
-          // If search fails, fall back to create.
-          this.masterService.createMasterBrand({ brandName: resolvedBrandName, liquorTypeId: this.row.liquor_type || null }).subscribe({
-            next: (createdResp: any) => {
-              const created = createdResp?.data || createdResp;
-              const newId = Number(created?.id);
-              if (!newId) {
-                Swal.fire('Error', 'Brand created but id not returned.', 'error');
-                return;
-              }
-              upsertBrandMlInCases(() => save({ ...payload, brand_id: newId }));
-            },
-            error: (err: any) => {
-              const msg =
-                err?.error?.brandName?.[0] ||
-                err?.error?.brand_name?.[0] ||
-                err?.error?.detail ||
-                'Failed to create brand.';
-              Swal.fire('Error', msg, 'error');
-            },
-          });
-        },
+        error: () => createAndSaveBrand(),
       });
     });
   }
