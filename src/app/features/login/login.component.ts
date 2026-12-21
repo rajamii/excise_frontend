@@ -7,7 +7,7 @@ import {
 } from '@angular/forms';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MaterialModule } from '../../shared/material.module';
-// import { CaptchaComponent } from '../../shared/components/captcha/captcha.component';
+import { CaptchaComponent } from '../../shared/components/captcha/captcha.component';
 import { BaseComponent } from '../../base/base.components';
 import { BaseDependency } from '../../base/dependency/base.dependency';
 import { NgOtpInputModule } from 'ng-otp-input';
@@ -26,7 +26,7 @@ import { ReactiveFormsModule } from '@angular/forms';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [MaterialModule, NgOtpInputModule, MatProgressSpinnerModule, RouterLink, CommonModule, ReactiveFormsModule],
+  imports: [MaterialModule, CaptchaComponent, NgOtpInputModule, MatProgressSpinnerModule, RouterLink, CommonModule, ReactiveFormsModule],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
@@ -315,13 +315,19 @@ export class LoginComponent extends BaseComponent {
   private setValidators(): void {
     if (this.isPasswordMode) {
       this.loginForm.controls['password'].setValidators(Validators.required);
+      this.loginForm.controls['hashkey'].setValidators(Validators.required);
+      this.loginForm.controls['response'].setValidators(Validators.required);
       this.loginForm.controls['otp'].clearValidators();
     } else {
       this.loginForm.controls['password'].clearValidators();
+      this.loginForm.controls['hashkey'].clearValidators();
+      this.loginForm.controls['response'].clearValidators();
       this.loginForm.controls['otp'].setValidators(Validators.required);
     }
 
     this.loginForm.controls['password'].updateValueAndValidity();
+    this.loginForm.controls['hashkey'].updateValueAndValidity();
+    this.loginForm.controls['response'].updateValueAndValidity();
     this.loginForm.controls['otp'].updateValueAndValidity();
   }
 
@@ -627,9 +633,8 @@ export class LoginComponent extends BaseComponent {
         this.registrationForm.get('subdivision')?.setValidators(Validators.required);
         this.registrationForm.get('password')?.setValidators([Validators.required, Validators.minLength(8)]);
         this.registrationForm.get('confirmPassword')?.setValidators(Validators.required);
-        // Comment out captcha validators for audit compliance
-        // this.registrationForm.get('hashkey')?.setValidators(Validators.required);
-        // this.registrationForm.get('response')?.setValidators(Validators.required);
+        this.registrationForm.get('hashkey')?.setValidators(Validators.required);
+        this.registrationForm.get('response')?.setValidators(Validators.required);
 
         // Update validity of all controls
         Object.keys(this.registrationForm.controls).forEach(key => {
@@ -1040,10 +1045,9 @@ export class LoginComponent extends BaseComponent {
       if (status === 404 || hasAny(['user not found', 'does not exist', 'not registered', 'unregistered'])) {
         return ['User ID is not registered. Please sign up first.'];
       }
-      // Commented out for captcha removal
-      // if (hasAny(['captcha', 'invalid response'])) {
-      //   return ['Captcha verification failed. Please solve captcha again.'];
-      // }
+      if (hasAny(['captcha', 'invalid response'])) {
+        return ['Captcha verification failed. Please solve captcha again.'];
+      }
     }
 
     if (flow === 'sendOtp') {
@@ -1126,8 +1130,7 @@ export class LoginComponent extends BaseComponent {
     if (this.registrationForm.get('subdivision')?.invalid) messages.push('Subdivision is required.');
     if (this.registrationForm.get('panNumber')?.invalid) messages.push('PAN number is required.');
     if (this.registrationForm.get('address')?.invalid) messages.push('Address is required.');
-    // Commented out for captcha removal
-    // if (hashkey?.invalid || response?.invalid) messages.push('Captcha is required.');
+    if (hashkey?.invalid || response?.invalid) messages.push('Captcha is required.');
 
     return messages.length > 0 ? Array.from(new Set(messages)) : ['Please check the form and try again.'];
   }
@@ -1165,10 +1168,9 @@ export class LoginComponent extends BaseComponent {
       if (hasAny(['password', 'match'])) {
         return ['Password and confirm password must match.'];
       }
-      // Commented out for captcha removal
-      // if (hasAny(['captcha', 'invalid response'])) {
-      //   return ['Captcha verification failed. Please solve captcha again.'];
-      // }
+      if (hasAny(['captcha', 'invalid response'])) {
+        return ['Captcha verification failed. Please solve captcha again.'];
+      }
     }
 
     if (backendMessages.length > 0) {
