@@ -343,10 +343,21 @@
         </ng-container>
 
         <ng-template #standardLicenseText>
-        <p class="paragraph" *ngIf="templateData().licenseFee || templateData().transactionRef || templateData().transactionDate || templateData().validFrom || templateData().validTo">
-          The License fee of <span class="strong">{{ templateData().licenseFee }}</span> for issue of this License
-          vide Transaction Reference Number <span class="strong">{{ templateData().transactionRef }}</span> dated
-          <span class="strong">{{ templateData().transactionDate }}</span> has been acknowledged by the Department.
+        <p class="paragraph" *ngIf="templateData().licenseFee || templateData().transactions?.length || templateData().transactionRef || templateData().transactionDate || templateData().validFrom || templateData().validTo">
+          The License fee of <span class="strong">{{ templateData().licenseFee }}</span>
+          <ng-container *ngIf="templateData().transactions?.length; else singleTransactionRef">
+            for issue of this License vide Transaction Reference Number
+            <ng-container *ngFor="let tx of templateData().transactions; let last = last">
+              <span class="strong">{{ tx.transactionRef }}</span><ng-container *ngIf="tx.transactionDate"> dated <span class="strong">{{ tx.transactionDate }}</span></ng-container><ng-container *ngIf="!last">, </ng-container>
+            </ng-container>
+          </ng-container>
+          <ng-template #singleTransactionRef>
+            <ng-container *ngIf="templateData().transactionRef">
+              for issue of this License vide Transaction Reference Number
+              <span class="strong">{{ templateData().transactionRef }}</span><ng-container *ngIf="templateData().transactionDate"> dated <span class="strong">{{ templateData().transactionDate }}</span></ng-container>
+            </ng-container>
+          </ng-template>
+          has been <span class="strong">Acknowledged</span> by the Department.
           Hence your License is valid from <span class="strong">{{ templateData().validFrom }}</span> to
           <span class="strong">{{ templateData().validTo }}</span>.
         </p>

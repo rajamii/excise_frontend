@@ -24,6 +24,7 @@ type FinalLicenseTemplateData = {
   licenseFee: string;
   transactionRef: string;
   transactionDate: string;
+  transactions?: { transactionRef: string; transactionDate: string }[];
   validFrom: string;
   validTo: string;
   generatedOn: string;
@@ -111,6 +112,7 @@ export class FinalLicenseComponent implements OnDestroy {
     licenseFee: '',
     transactionRef: '',
     transactionDate: '',
+    transactions: [],
     validFrom: '',
     validTo: '',
     generatedOn: '',
@@ -314,7 +316,32 @@ export class FinalLicenseComponent implements OnDestroy {
         }
         const resolvedAdditionalDetails = String(data?.additionalDetails || data?.additional_details || additionalItems.join(', '));
 
-        this.templateData.update(current => ({
+        this.templateData.update(current => {
+          const rawAddress = String(data?.addressOfBusiness || current.addressOfBusiness || '');
+          const cleanedAddress = rawAddress
+            .split(',')
+            .map(part => part.trim())
+            .filter(part => part && !/^(null|none|undefined|nan)$/i.test(part))
+            .join(', ');
+
+          const rawTxList = Array.isArray(data?.transactions) ? data.transactions : [];
+          const normalizedTxList = rawTxList
+            .map((t: any) => ({
+              transactionRef: String(t?.transactionRef || t?.transaction_ref || '').trim(),
+              transactionDate: String(t?.transactionDate || t?.transaction_date || '').trim()
+            }))
+            .filter((t: { transactionRef: string; transactionDate: string }) =>
+              Boolean(t.transactionRef) && !/^(null|none|undefined)$/i.test(t.transactionRef)
+            );
+          const fallbackTxRef = String(data?.transactionRef || current.transactionRef || '').trim();
+          const fallbackTxDate = String(data?.transactionDate || current.transactionDate || '').trim();
+          const resolvedTxList = normalizedTxList.length
+            ? normalizedTxList
+            : fallbackTxRef && !/^(null|none|undefined)$/i.test(fallbackTxRef)
+              ? [{ transactionRef: fallbackTxRef, transactionDate: fallbackTxDate }]
+              : (current.transactions || []);
+
+          return {
           ...current,
           applicationId: String(data?.applicationId || data?.application_id || current.applicationId || applicationId),
           renewalApplicationId: data?.renewalApplicationId || data?.renewal_application_id || current.renewalApplicationId || '',
@@ -323,7 +350,7 @@ export class FinalLicenseComponent implements OnDestroy {
           licenseeName: String(data?.licenseeName || current.licenseeName || ''),
           fatherOrHusbandName: String(data?.fatherOrHusbandName || current.fatherOrHusbandName || ''),
           kindOfShop: String(data?.kindOfShop || current.kindOfShop || ''),
-          addressOfBusiness: String(data?.addressOfBusiness || current.addressOfBusiness || ''),
+          addressOfBusiness: cleanedAddress,
           district: String(data?.district || current.district || ''),
           modeOfOperation: String(data?.modeOfOperation || current.modeOfOperation || ''),
           additionalDetails: resolvedAdditionalDetails || current.additionalDetails || '',
@@ -333,8 +360,9 @@ export class FinalLicenseComponent implements OnDestroy {
           pachwai: Boolean(data?.pachwai),
           passportPhotoUrl: '',
           licenseFee: String(data?.licenseFee || current.licenseFee || ''),
-          transactionRef: String(data?.transactionRef || current.transactionRef || ''),
-          transactionDate: String(data?.transactionDate || current.transactionDate || ''),
+          transactionRef: fallbackTxRef,
+          transactionDate: fallbackTxDate,
+          transactions: resolvedTxList,
           validFrom: String(data?.validFrom || current.validFrom || ''),
           validTo: String(data?.validTo || current.validTo || ''),
           generatedOn: String(data?.generatedOn || current.generatedOn || ''),
@@ -363,7 +391,8 @@ export class FinalLicenseComponent implements OnDestroy {
             brand_name: row.brandName ?? row.brand_name,
             pack_size: row.packSize ?? row.pack_size
           })) : (current.brandsTable || []))
-        }));
+          };
+        });
 
         this.printCount.set(this.extractPrintCount(data));
         this.isPrintFeePaid.set(this.extractIsPrintFeePaid(data));
